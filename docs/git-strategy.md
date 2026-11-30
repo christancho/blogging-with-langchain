@@ -1,228 +1,50 @@
-# Git Strategy
+# Git strategy
 
-Three-environment trunk-based flow with automated GitHub Projects lifecycle. Each unit of work is a feature branch → PR → `dev` → staging → production.
+Trunk-based: one protected `main` branch, short-lived feature branches, and releases as explicit button clicks. Nothing deploys on merge.
 
----
-
-## Branch Model
+## Branches
 
 ```
-main   ← production (protected)
-stg    ← staging  (protected)
-dev    ← integration (protected)
-  └── feature/123-slug  ← all feature work
+main                 ← the only long-lived branch (protected)
+feature/42-slug      ← all work; branch from main, PR into main
 ```
 
-**Rules:**
-- All feature work branches from `dev`, targets `dev`
-- Never branch from `stg` or `main`
-- Never PR directly into `stg` or `main` — promotion is automated
-- Never commit directly to `dev`, `stg`, or `main`
+- Never commit directly to `main`: a PR is required, and the checks `docker / lint` and `docker / build-test` must pass (shared [`docker-ci`](https://github.com/christancho/github-workflows)).
+- Merge commits only (squash and rebase are disabled). No approval is required; outside contributors can't merge, and their workflows only run after the maintainer approves them.
+- There are no `dev` / `stg` branches anymore (removed 2026-11-30). `stg` is now an **image tag**, not a branch.
 
----
-
-## Branch Naming
-
-```
-feature/{issue-number}-{slug}
-```
-
-Examples:
-- `feature/42-add-login`
-- `feature/18-user-dashboard`
-- `feature/103-fix-signup-error`
-
-The number is the GitHub issue number for the work being done. The slug is a short description — kebab-case, 2–4 words.
-
----
-
-## Starting a Feature Branch
+## Starting work
 
 ```bash
-git checkout dev
-git pull
+git checkout main && git pull
 git checkout -b feature/42-add-login
 ```
 
-At the start of any resumed work session on an existing branch:
+## Commits and PRs
 
-```bash
-git merge dev
-```
+Conventional commits, no emojis (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`). PRs target `main`, with a Summary, a Test plan and one `Closes #N` per issue (the board automation keys off it).
 
-Always merge latest `dev` before doing anything — features merged to `dev` after your branch was cut are otherwise invisible.
+## Releases (Actions tab)
 
----
-
-## Commit Conventions
-
-Conventional commits, no emojis:
-
-```
-feat: add user login page
-fix: handle empty email on signup
-chore: upgrade dependencies
-docs: document deployment process
-refactor: extract auth logic into separate module
-```
-
----
-
-## Pull Requests
-
-### Target
-
-Always target `dev`. Never `stg` or `main`.
-
-### Body (required)
-
-Every PR must include:
-
-1. **Summary** — bullet list of what changed
-2. **Test plan** — what was verified
-3. **Closes lines** — one per issue the PR resolves
-
-```markdown
-## Summary
-- Added user login with email and password
-- Redirects to dashboard on success
-
-## Test plan
-- [x] Tested valid login flow
-- [x] Tested invalid credentials error message
-
-Closes #42
-```
-
-The `Closes #N` lines drive GitHub Projects automation — do not omit them.
-
-### Title
-
-Short, imperative, under 70 characters:
-
-```
-feat: add user login page
-```
-
-### Review
-
-This repo is public. `main`, `stg`, and `dev` all require **1 approving review from a code owner** before a PR can merge (see [CODEOWNERS](../.github/CODEOWNERS) — currently `@christancho` for everything). External contributors cannot merge their own PRs. The repo owner can — GitHub's "merge without waiting for requirements to be met" bypass is available to the Admin role on this rule (see [Branch Protection Rules](#branch-protection-rules) below).
-
----
-
-## Promotion Pipeline (Automated)
-
-Once a feature PR merges to `dev`, GitHub Actions handles the rest:
-
-```
-feature branch → dev   (manual PR, human review)
-dev → stg              (auto-created PR, merge when ready to test)
-stg → main             (auto-created PR, merge when ready to release)
-```
-
-The `dev→stg` PR is created automatically on every merge to `dev`. The `stg→main` PR is created automatically on every merge to `stg`. Both are titled `promote: {from} -> {to}` with a commit log in the body.
-
-**Important:** these promotion PRs use `dev` and `stg` themselves as the PR *head* branch. If your repo has "Automatically delete head branches" enabled in Settings → General, GitHub will delete `dev`/`stg` the moment their promotion PR merges. This repo has that setting turned **off** for exactly that reason — don't turn it back on.
-
----
-
-## GitHub Projects Status Flow
-
-| Status | Trigger | How |
+| Button | You choose | What happens |
 |---|---|---|
-| **Backlog** | Issue created | Automated — `issue-to-backlog` workflow |
-| **Ready** | PM triages and prioritises | Manual — PM moves card |
-| **In Progress** | `feature/*` branch pushed | Automated — GitHub Action |
-| **In Review** | PR opened with `Closes #N` | Automated — GitHub Action |
-| **Done** | PR merged to `dev` | Automated — built-in GitHub Projects |
+| **new release candidate** | patch / minor / major | next version computed (e.g. v1.0.0 → `v1.0.1-rc.1`), tagged on main, built for amd64 + arm64, smoke-tested on both against the published images, scanned → GitHub prerelease. Deploys nothing. |
+| **deploy stg** | version, optional (empty = newest RC; older = rollback) | moves the `stg` image tag; the maintainer's Portainer stack (which serves writer.christianmendieta.ca) redeploys right away via its own runner |
+| **promote** | candidate, optional (empty = what stg runs) | the same images become `vX.Y.Z` + `stable` + `latest`, plus a stable release. Nothing rebuilt. |
 
-Board: https://github.com/christancho/blogging-with-langchain/projects (project #13)
+Version tags and releases are immutable. Image tags: `stg` (maintainer's instance), `stable`/`latest` (users), `vX.Y.Z[-rc.N]` (pinned, never move).
 
-Two manual moves in the whole flow: PM moves **Backlog → Ready** during grooming; developer moves nothing — branch creation and PR events handle everything else.
+## GitHub Projects automation
 
-Use a **Blocked** label (not a column) when an issue is stuck. An issue can be `In Progress + Blocked` which is more expressive than a separate column that's usually empty.
-
----
-
-## GitHub Actions Workflows
-
-Six workflows wire up the automation. Each reads `.github/project-config.json` for node IDs and uses `GH_PAT` (a personal access token with `repo` + `project` scopes) as `GH_TOKEN`.
-
-| File | Trigger | Action |
+| Status change | Trigger | Workflow |
 |---|---|---|
-| `issue-to-backlog.yml` | Issue opened | Adds issue to board → Backlog |
-| `issue-to-in-progress.yml` | `feature/*` branch pushed | Issue → In Progress |
-| `issue-to-in-review.yml` | PR opened → `dev` | Issues → In Review |
-| `pr-to-stg.yml` | PR merged → `dev` | Issues → Done + create `dev→stg` PR |
-| `pr-to-main.yml` | PR merged → `stg` | Create `stg→main` PR |
-| `gitleaks.yml` | Push, PR, weekly schedule | Scans full history for leaked secrets |
+| → Backlog | issue opened | `issue-to-backlog.yml` |
+| Ready → In Progress | `feature/{issue}-…` branch pushed | `issue-to-in-progress.yml` |
+| → In Review | PR into `main` with `Closes #N` | `issue-to-in-review.yml` |
+| → Done | that PR merged into `main` | `issue-to-done.yml` |
 
-The helper script `.github/scripts/move-issue.sh <issue_number> "<Status Name>"` handles the GraphQL mutation. Workflows call it in a loop over extracted issue numbers.
+`.github/project-config.json` holds the board's GraphQL node IDs; don't hand-edit it. Workflows use the `GH_PAT` secret and the `PROJECT_NUMBER` variable.
 
----
+## Branch rules
 
-## Project Config File
-
-`.github/project-config.json` stores the GitHub Projects node IDs so workflows don't hardcode them. Must exist, populated, on **all three** of `main`, `dev`, and `stg` — different workflows check it out from different branches depending on their trigger (issue-opened events read the default branch, `main`; branch-push events read whatever branch was pushed). Do not edit by hand — regenerate via the GraphQL calls in the PR that first wired this up if it ever needs to change.
-
-```json
-{
-  "project_node_id": "PVT_...",
-  "status_field_id": "PVTSSF_...",
-  "options": {
-    "Backlog":      "...",
-    "Ready":        "...",
-    "In Progress":  "...",
-    "In Review":    "...",
-    "Done":         "..."
-  }
-}
-```
-
----
-
-## Branch Protection Rules
-
-Applied via two separate GitHub **Rulesets** (Settings → Rules → Rulesets), both targeting `main`, `stg`, and `dev`:
-
-### "Require review to merge"
-
-| Rule | Value |
-|---|---|
-| `required_approving_review_count` | 1 |
-| `require_code_owner_review` | `true` |
-| `require_last_push_approval` | `true` |
-| Bypass | Admin role, always |
-
-### "Block deletion of dev, stg, main"
-
-| Rule | Value |
-|---|---|
-| `deletion` | restricted |
-| `non_fast_forward` | restricted (no force pushes) |
-| Bypass | **none — not even Admin** |
-
-These are deliberately two separate rulesets rather than one. GitHub ruleset bypass permissions apply to every rule inside a ruleset, not per-rule — splitting review (bypassable, so the repo owner can merge their own PRs) from deletion (never bypassable, so a promotion-PR merge or a stray `git push --delete` can't destroy `dev`/`stg`/`main`) requires two rulesets, not one.
-
-To temporarily allow deleting/rewriting one of these branches on purpose, disable or edit the "Block deletion" ruleset first, do the operation, then restore it.
-
----
-
-## Required Secrets
-
-| Secret | Scope | Used for |
-|---|---|---|
-| `GH_PAT` | `repo`, `project` | All GitHub Actions — moves issues, creates promotion PRs |
-
----
-
-## GitHub Project Fields
-
-| Field | Type | Options |
-|---|---|---|
-| **Status** | Single select | Backlog, Ready, In Progress, In Review, Done |
-| **Priority** | Single select | P0 (critical), P1 (high), P2 (normal) |
-| **Size** | Single select | XS, S, M, L, XL |
-| **Estimate** | Number | Story points or hours |
-
-Plus GitHub's built-in fields: Assignees, Labels, Milestone, Linked pull requests, Reviewers, Parent issue.
+Rulesets on `main`: PR required (0 approvals, merge commits only), required CI checks, no deletion / force-push. Tag ruleset on `v*`: tags can't be moved or deleted.
