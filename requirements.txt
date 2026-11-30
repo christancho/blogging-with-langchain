@@ -3,7 +3,7 @@
 
 # LangChain Core
 langchain==1.5.2
-langchain-core==1.8.4
+langchain-core==1.8.5
 langchain-community==0.4.2
 
 # LLM Providers
@@ -31,7 +31,7 @@ jinja2==3.1.6
 
 # Ghost CMS Integration
 PyJWT==2.15.1
-markdown==3.11.3
+markdown==3.11.4
 
 # Testing
 pytest==9.2.0
@@ -60,5 +60,5 @@ bcrypt==5.0.0
 python-jose[cryptography]==3.5.0
 
 # Testing
-httpx==0.28.1
+httpx==0.29.0
 pytest-asyncio==1.5.0
