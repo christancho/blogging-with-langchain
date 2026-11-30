@@ -1,9 +1,11 @@
 name: deploy stg
 
 # Button: Actions -> "deploy stg" -> Run workflow.
-# Points the image tag `stg` at a release; Chris's Portainer stack (blogforge-stg) follows
-# that tag and redeploys within ~2 minutes. Leave the version empty for the newest release
-# candidate; type an older version (e.g. v1.0.0) to roll back. Nothing is rebuilt.
+# 1. deploy  (GitHub-hosted): points the image tag `stg` at a release. Leave the version
+#    empty for the newest release candidate; type an older one (e.g. v1.0.0) to roll back.
+# 2. rollout (self-hosted runner `deploy-blogforge`, inside the blogforge-stg stack on
+#    Chris's Portainer): pulls the new images and redeploys right away, then checks the
+#    containers run them. Nothing is rebuilt.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +21,16 @@ permissions:
 
 jobs:
   deploy:
-    uses: christancho/github-workflows/.github/workflows/docker-channel.yml@v1.4.0
+    uses: christancho/github-workflows/.github/workflows/docker-channel.yml@v1.5.0
     with:
       version: ${{ inputs.version }}
       channel: stg
+
+  rollout:
+    needs: deploy
+    uses: christancho/github-workflows/.github/workflows/portainer-rollout.yml@v1.5.0
+    with:
+      runner: deploy-blogforge
+      stack: blogforge-stg
+      images: ghcr.io/christancho/blogging-with-langchain/api ghcr.io/christancho/blogging-with-langchain/web
+      tag: stg

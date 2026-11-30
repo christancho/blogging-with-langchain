@@ -23,7 +23,7 @@ permissions:
 
 jobs:
   promote:
-    uses: christancho/github-workflows/.github/workflows/docker-promote.yml@v1.4.0
+    uses: christancho/github-workflows/.github/workflows/docker-promote.yml@v1.5.0
     with:
       candidate: ${{ inputs.candidate }}
       dry-run: ${{ inputs.dry-run }}
