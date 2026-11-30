@@ -176,7 +176,7 @@ Required variables:
 docker compose up -d --build
 ```
 
-Both `api` and `web` are built from their Dockerfiles (`api/Dockerfile`, `web/Dockerfile`); `db` uses the official Postgres image. The stack always builds from source — there are no pre-built registry images.
+Both `api` and `web` are built from their Dockerfiles (`api/Dockerfile`, `web/Dockerfile`); `db` uses the official Postgres image. The compose file builds from source; prebuilt images are on GHCR (see [Releases](#releases-and-the-maintainers-instance)).
 
 3. **Access the app**
 
@@ -195,16 +195,11 @@ Production is deployed with [Dokploy](https://dokploy.com), which **builds the i
 3. Add a domain for the `api` service (→ container port `8000`) and for `web` (→ `3000`); Dokploy provisions HTTPS via Traefik/Let's Encrypt. The api's HTTPS URL is your MCP endpoint (`https://<api-host>/mcp`).
 4. Enable **auto-deploy**: copy the service's Webhook URL from the Deployments tab into the GitHub repo's webhooks (push events), so merges rebuild and redeploy.
 
-> Work in progress stays on the `dev` branch and promotes `dev → stg → main`. Point Dokploy at whichever branch is your production line.
+### Releases and the maintainer's instance
 
-### Coolify (staging): on-demand deploys
+Prebuilt multi-arch images are published to GHCR (`ghcr.io/christancho/blogging-with-langchain/{api,web}`): `stable` / `latest` for the current stable release, `vX.Y.Z` for each version. To run without building, replace each `build:` with `image: ghcr.io/christancho/blogging-with-langchain/<api|web>:stable`.
 
-The `api` and `web` Coolify apps track `stg`. Coolify's GitHub auto-deploy is off; instead
-`.github/workflows/deploy.yml` runs on a self-hosted runner on the home network (dockyard
-`infra/github-runner`) when the `dev → stg` promotion is merged, and deploys only what changed:
-`web/` → web, backend (`api/`, `agentic/`, `requirements.txt`, …) → api, docs/tests/`.github` →
-nothing (api first, then web). Manual: Actions → deploy → Run workflow. Until the repo variable
-`DEPLOY_MODE` is `live`, it only prints what it would deploy.
+Releases are three buttons in **Actions**: **new release candidate** → **deploy stg** (the maintainer's own instance follows the `stg` tag) → **promote**. See [`docs/git-strategy.md`](docs/git-strategy.md).
 
 ### Stopping
 

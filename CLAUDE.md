@@ -22,25 +22,25 @@ This is a LangGraph-based blog generation system that creates comprehensive, SEO
 
 Full reference: [`docs/git-strategy.md`](docs/git-strategy.md).
 
-**Branch model:** `main` (production) ← `stg` (staging) ← `dev` (integration) ← `feature/{issue-number}-{slug}` (all feature work).
+**Branch model (trunk-based):** one branch, `main`, plus short-lived `feature/{issue-number}-{slug}` branches. There are no `dev` or `stg` branches.
 
-- Branch from `dev`, target `dev`. Never branch from or PR directly into `stg`/`main` — promotion between them is automated (see below).
-- Never commit directly to `dev`, `stg`, or `main`.
+- Branch from `main`, target `main`. Never commit directly to `main` (a PR is required and the `docker / lint` + `docker / build-test` checks must pass).
+- Merging to `main` deploys nothing. Releases are separate clicks (see below).
 
 **Starting work:**
 
 ```bash
-git checkout dev && git pull
+git checkout main && git pull
 git checkout -b feature/42-add-login
 ```
 
-On an existing branch, run `git merge dev` first to pick up anything merged since the branch was cut.
+On an existing branch, run `git merge main` first to pick up anything merged since the branch was cut.
 
 **Commits:** Conventional commits, no emojis (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`).
 
-**Pull requests:** Target `dev` only. Body must include a Summary, a Test plan, and one `Closes #N` (or `Fixes`/`Resolves`) line per issue resolved — this drives the GitHub Projects automation in Task Management below. Title short and imperative, under 70 characters. Merging into `main`, `stg`, or `dev` requires 1 approving code-owner review (`.github/CODEOWNERS`).
+**Pull requests:** Target `main`. Body must include a Summary, a Test plan, and one `Closes #N` (or `Fixes`/`Resolves`) line per issue resolved — this drives the GitHub Projects automation in Task Management below. Title short and imperative, under 70 characters. Merge commits only (no squash/rebase).
 
-**Promotion (fully automated — never open these by hand):** once a feature PR merges to `dev`, `.github/workflows/pr-to-stg.yml` auto-creates a `dev → stg` PR, and merging that triggers `pr-to-main.yml` to auto-create `stg → main`. Both are titled `promote: {from} -> {to}`. Merge them when ready to advance a release.
+**Releases (GitHub → Actions, never by hand):** **new release candidate** (patch/minor/major → builds and tests `vX.Y.Z-rc.N` images on GHCR) → **deploy stg** (moves the `stg` image tag; Chris's Portainer stack redeploys) → **promote** (same images become `vX.Y.Z` + `stable`). Shared logic: `christancho/github-workflows`.
 
 ## Behavioral Guidelines
 
@@ -113,10 +113,10 @@ Tracked in **GitHub Projects** (board #13 — [https://github.com/christancho/bl
 - Status moves are automated end-to-end — don't hand-drag cards, and don't hand-set an item to Done and assume the issue closed:
   - **Backlog → Ready**: manual, during triage/grooming (the one human step in the flow)
   - **Ready → In Progress**: automatic when a `feature/{issue}-{slug}` branch is pushed (`issue-to-in-progress.yml`)
-  - **In Progress → In Review**: automatic when a PR targeting `dev` includes a `Closes #N` line (`issue-to-in-review.yml`)
-  - **In Review → Done**: automatic when that PR merges into `dev` (`pr-to-stg.yml`)
+  - **In Progress → In Review**: automatic when a PR targeting `main` includes a `Closes #N` line (`issue-to-in-review.yml`)
+  - **In Review → Done**: automatic when that PR merges into `main` (`issue-to-done.yml`)
 - Every PR body must include `Closes #N` for each issue it resolves — this is what the board automation keys off of; omitting it breaks the board regardless of whether GitHub's native issue-closing also fires.
-- `.github/project-config.json` holds the board's GraphQL node IDs and must stay in sync across `main`, `dev`, and `stg`. Don't hand-edit it — regenerate via the GraphQL calls in the PR that first wired it up if it ever needs to change.
+- `.github/project-config.json` holds the board's GraphQL node IDs and lives on `main`. Don't hand-edit it — regenerate via the GraphQL calls in the PR that first wired it up if it ever needs to change.
 - Do NOT use TodoWrite, task files, or in-session task lists as a substitute for tracking multi-step feature work — GitHub Issues is the source of truth.
 
 ##  Self-Correcting Rules Engine
