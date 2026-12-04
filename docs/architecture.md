@@ -122,7 +122,9 @@ No other node reads `session_notes`; with it empty, the prompts render exactly a
 
 ### Auto-Publish and Manual Publishing
 
-`route_editor_decision()` in `agentic/graph.py` returns `"end"` instead of `"publisher"` for an approved or force-published article when `state["auto_publish_to_ghost"]` is `False`, so the job completes with the article in `Job.result` but unpublished. Publishing is then triggered on demand by `POST /jobs/{id}/publish` (`publish_job` in `api/routes/jobs.py`, used by the History page's "Publish to Ghost" button) or the MCP `publish_blog` tool (`publish_blog_impl` in `api/mcp_server.py`). Both require a `completed` job, call `publisher_node(job.result)` directly outside the graph, merge its state updates into `Job.result`, and set the job's status to `published`.
+`route_editor_decision()` in `agentic/graph.py` returns `"end"` instead of `"publisher"` for an approved or force-published article when `state["auto_publish_to_ghost"]` is `False`, so the job completes with the article in `Job.result` but unpublished. Publishing is then triggered on demand by `POST /jobs/{id}/publish` (`publish_job` in `api/routes/jobs.py`, used by the History page's "Publish to Ghost" button) or the MCP `publish_blog` tool (`publish_blog_impl` in `api/mcp_server.py`). Both require a `completed` job, call `publisher_node(job.result, ghost_run_config(job.site))` directly outside the graph, merge its state updates into `Job.result`, and set the job's status to `published`.
+
+**Sites.** Each job has a `site_id` (table `sites`, managed at Settings > Sites / `/sites`). The publisher never reads Ghost credentials from env or state: `ghost_run_config()` in `api/sites.py` decrypts the site's Admin key (Fernet, `SITES_ENCRYPTION_KEY`) and passes `{api_url, api_key, author_id}` in the LangGraph run config (`config["configurable"]["ghost"]`). The worker passes the same config to `graph.stream()`. Keeping credentials out of state matters because the worker stores the whole state in `Job.result`. A job without a site fails to publish with a clear error.
 
 ## API Backend & Live Pipeline Logs
 

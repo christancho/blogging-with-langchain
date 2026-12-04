@@ -123,7 +123,8 @@ OPENROUTER_API_KEY=your_openrouter_api_key
 # Brave Search API
 BRAVE_SEARCH_API_KEY=your_brave_search_api_key
 
-# Ghost CMS
+# Ghost CMS (web app: manage sites under Settings > Sites; GHOST_* seed the first site)
+SITES_ENCRYPTION_KEY=your_fernet_key
 GHOST_API_KEY=your_ghost_admin_api_key
 GHOST_API_URL=https://your-ghost-site.com
 GHOST_AUTHOR_ID=your_author_id
@@ -161,9 +162,10 @@ Required variables:
 | `OPENROUTER_API_KEY` | Your OpenRouter API key |
 | `TYPESAFE_API_KEY` | Optional. Enables Auto (JEV) model routing per step ([details](#auto-jev-routing)) |
 | `BRAVE_SEARCH_API_KEY` | Brave Search API key |
-| `GHOST_API_KEY` | Ghost Admin API key |
-| `GHOST_API_URL` | Your Ghost instance URL (e.g. `https://yoursite.com`) |
-| `GHOST_AUTHOR_ID` | Ghost author ID for published posts |
+| `SITES_ENCRYPTION_KEY` | Fernet key that encrypts each site's Ghost Admin key in Postgres. Required once a site exists. Generate: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Losing it means re-entering every site's key |
+| `GHOST_API_KEY` | Ghost Admin API key. Web app: only seeds the first site on migration; CLI: the site it publishes to |
+| `GHOST_API_URL` | Your Ghost instance URL (e.g. `https://yoursite.com`). Same role as `GHOST_API_KEY` |
+| `GHOST_AUTHOR_ID` | Ghost author ID for published posts. Same role as `GHOST_API_KEY` |
 | `LANGCHAIN_TRACING_V2` | Enable LangSmith tracing (`true` / `false`) |
 | `LANGCHAIN_API_KEY` | LangSmith API key (required if tracing is enabled) |
 | `LANGCHAIN_PROJECT` | LangSmith project name (e.g. `blog-generation`) |
@@ -309,10 +311,10 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 | Page | Description |
 |------|-------------|
-| **New Post** | Create a new blog generation job with topic, tone, word count, custom instructions, and optional session notes (a hands-on session brief that becomes the post's foundation) |
+| **New Post** | Create a new blog generation job: the site to publish to (default preselected), topic, tone, word count, custom instructions, and optional session notes (a hands-on session brief that becomes the post's foundation) |
 | **Queue** | View pending and in-progress jobs |
 | **History** | Browse completed jobs and their results |
-| **Settings** | Set default model, per-step model / reasoning effort / temperature, default tone and word count, auto-publish to Ghost; change password |
+| **Settings** | Set default model, per-step model / reasoning effort / temperature, default tone and word count, auto-publish to Ghost; change password. **Settings > Sites** manages the Ghost blogs (URL, Admin key, author, default, test connection); keys are write-only |
 
 ### Authentication
 
@@ -379,11 +381,12 @@ The API includes a built-in **remote MCP server** (Model Context Protocol) that 
 
 | Tool | Description |
 |------|-------------|
-| `generate_blog` | Queue a new job (`topic`, optional `tone` / `word_count` / `instructions` / `session_notes`, a hands-on session brief that becomes the post's foundation); returns a `job_id` |
+| `list_sites` | Blogs a job can publish to (slug, name, URL, default) |
+| `generate_blog` | Queue a new job (`topic`, optional `site` slug (default site if omitted), `tone` / `word_count` / `instructions` / `session_notes`, a hands-on session brief that becomes the post's foundation); returns a `job_id` |
 | `get_job` | Job status and, once complete, the finished article (content + SEO metadata) for review |
 | `list_jobs` | Recent jobs, newest first |
 | `get_job_logs` | Captured pipeline logs for a job |
-| `publish_blog` | Publish a completed job to Ghost CMS |
+| `publish_blog` | Publish a completed job to its site's Ghost CMS |
 | `retry_blog` | Re-queue a failed job |
 | `get_settings` / `update_settings` | Read/update default tone, word count, default model, per-step model (`null` resets) / reasoning effort / temperature, auto-publish |
 
