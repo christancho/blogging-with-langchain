@@ -110,6 +110,26 @@ async def generate_blog_impl(
         return {"job_id": str(job.id), "status": job.status}
 
 
+async def list_sites_impl(session_factory) -> list[dict]:
+    """List the enabled sites a job can publish to (never their keys).
+
+    Args:
+        session_factory: An async_sessionmaker (or compatible factory) used
+            to open a database session.
+
+    Returns:
+        A list of {slug, name, url, is_default}, default first.
+    """
+    async with session_factory() as db:
+        rows = await db.execute(
+            select(Site).where(Site.enabled).order_by(desc(Site.is_default), Site.name)
+        )
+        return [
+            {"slug": s.slug, "name": s.name, "url": s.ghost_api_url, "is_default": s.is_default}
+            for s in rows.scalars().all()
+        ]
+
+
 async def get_job_impl(session_factory, job_id) -> dict:
     """Fetch a single job with its curated result.
 
@@ -394,6 +414,12 @@ def build_mcp(session_factory) -> "MCPServer":
 
     @mcp.tool()
     @_surface_value_errors
+    async def list_sites() -> list[dict]:
+        """List the blogs a job can publish to. Pass a slug as generate_blog's `site`."""
+        return await list_sites_impl(session_factory)
+
+    @mcp.tool()
+    @_surface_value_errors
     async def get_job(job_id: str) -> dict:
         """Get a job's status and, once completed, the finished article for review."""
         return await get_job_impl(session_factory, job_id)
@@ -413,7 +439,7 @@ def build_mcp(session_factory) -> "MCPServer":
     @mcp.tool()
     @_surface_value_errors
     async def publish_blog(job_id: str) -> dict:
-        """Publish a completed job's article to Ghost CMS."""
+        """Publish a completed job's article to its site's Ghost CMS."""
         return await publish_blog_impl(session_factory, job_id)
 
     @mcp.tool()

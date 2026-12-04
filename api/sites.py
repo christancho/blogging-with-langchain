@@ -31,6 +31,20 @@ def site_summary(site: Site | None) -> dict | None:
     return {"slug": site.slug, "name": site.name} if site else None
 
 
+async def check_sites_key(db) -> None:
+    """Fail fast at startup when sites exist but their key can't be decrypted.
+
+    Args:
+        db: An async SQLAlchemy session.
+
+    Raises:
+        SiteKeyError: If SITES_ENCRYPTION_KEY is missing or doesn't match the stored sites.
+    """
+    site = (await db.execute(select(Site).limit(1))).scalar_one_or_none()
+    if site is not None:
+        decrypt_secret(site.ghost_admin_key_enc)
+
+
 def ghost_run_config(site: Site | None) -> dict:
     """Build the LangGraph run config that tells publisher_node where to publish.
 

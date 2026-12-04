@@ -12,6 +12,34 @@ from langchain.tools import BaseTool
 from agentic.config import Config
 
 
+def ghost_admin_token(api_key: str) -> str:
+    """
+    Generate a short-lived JWT for the Ghost Admin API
+
+    Args:
+        api_key: Admin API key in Ghost's "id:hexsecret" form
+
+    Returns:
+        JWT token string (5 minute expiry)
+    """
+    # Split the key into ID and SECRET
+    id_part, secret_part = api_key.split(':')
+
+    iat = int(datetime.now().timestamp())
+    payload = {
+        'iat': iat,
+        'exp': iat + 5 * 60,  # 5 minutes expiration
+        'aud': '/admin/'
+    }
+
+    return jwt.encode(
+        payload,
+        bytes.fromhex(secret_part),
+        algorithm='HS256',
+        headers={'kid': id_part}
+    )
+
+
 class GhostCMSTool(BaseTool):
     """Tool for publishing content to Ghost CMS"""
 
@@ -169,27 +197,7 @@ class GhostCMSTool(BaseTool):
         Returns:
             JWT token string
         """
-        # Split the key into ID and SECRET
-        id_part, secret_part = self.api_key.split(':')
-
-        # Prepare JWT payload
-        iat = int(datetime.now().timestamp())
-
-        payload = {
-            'iat': iat,
-            'exp': iat + 5 * 60,  # 5 minutes expiration
-            'aud': '/admin/'
-        }
-
-        # Encode JWT
-        token = jwt.encode(
-            payload,
-            bytes.fromhex(secret_part),
-            algorithm='HS256',
-            headers={'kid': id_part}
-        )
-
-        return token
+        return ghost_admin_token(self.api_key)
 
     def _markdown_to_html(self, content: str) -> str:
         """
