@@ -10,6 +10,7 @@ import argparse
 import re
 from pathlib import Path
 from agentic.tools.ghost_cms import GhostCMSTool
+from agentic.config import Config
 import json
 
 
@@ -142,7 +143,7 @@ def main():
     try:
         print(f"\n📤 Publishing to Ghost CMS as {args.status}...")
 
-        tool = GhostCMSTool()
+        tool = GhostCMSTool(api_url=Config.GHOST_API_URL, api_key=Config.GHOST_API_KEY, author_id=Config.GHOST_AUTHOR_ID)
 
         input_data = {
             "title": post_data["title"],
@@ -153,7 +154,6 @@ def main():
         }
 
         # Override the Config.PUBLISH_AS_DRAFT setting if --status is specified
-        from agentic.config import Config
         original_setting = Config.PUBLISH_AS_DRAFT
         Config.PUBLISH_AS_DRAFT = (args.status == "draft")
 

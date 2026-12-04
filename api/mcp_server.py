@@ -189,7 +189,8 @@ async def publish_blog_impl(session_factory, job_id) -> dict:
             raise ValueError("Job has no result to publish")
 
         from agentic.nodes.publisher import publisher_node
-        state_updates = publisher_node(job.result)
+        from api.sites import ghost_run_config
+        state_updates = publisher_node(job.result, ghost_run_config(job.site))
 
         if state_updates.get("publication_status") == "failed":
             errors = state_updates.get("errors", ["Ghost publish failed"])

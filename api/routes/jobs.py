@@ -291,7 +291,8 @@ async def publish_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: 
         raise HTTPException(status_code=409, detail="Job has no result to publish")
 
     from agentic.nodes.publisher import publisher_node
-    state_updates = publisher_node(job.result)
+    from api.sites import ghost_run_config
+    state_updates = publisher_node(job.result, ghost_run_config(job.site))
 
     if state_updates.get("publication_status") == "failed":
         raise HTTPException(status_code=502, detail=state_updates.get("errors", ["Ghost publish failed"])[-1])

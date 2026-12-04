@@ -105,3 +105,23 @@ async def test_retry_job_copies_session_notes(authed_client, db, seeded_settings
     resp = await authed_client.post(f"/jobs/{job.id}/retry")
     assert resp.status_code == 201
     assert resp.json()["session_notes"] == "notes"
+
+
+async def test_publish_job_uses_the_jobs_site(authed_client, db, seeded_settings, monkeypatch):
+    from tests.api.conftest import add_site, TEST_GHOST_KEY
+    site = await add_site(db, "boralio", url="https://cms.boralio.test")
+    job = Job(topic="P", tone="t", word_count=100, status="completed", result={"final_content": "# T"}, site_id=site.id)
+    db.add(job)
+    await db.commit()
+
+    seen = {}
+
+    def fake_publisher(state, config=None):
+        seen.update(config["configurable"]["ghost"])
+        return {"publication_status": "published", "ghost_post_url": "https://cms.boralio.test/p", "ghost_post_id": "i"}
+    monkeypatch.setattr("agentic.nodes.publisher.publisher_node", fake_publisher)
+
+    resp = await authed_client.post(f"/jobs/{job.id}/publish")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["url"] == "https://cms.boralio.test/p"
+    assert seen == {"api_url": "https://cms.boralio.test", "api_key": TEST_GHOST_KEY, "author_id": "author-1"}

@@ -15,6 +15,26 @@ os.environ.setdefault("JWT_SECRET", "test-secret-key-32-bytes-minimum!")
 os.environ.setdefault("UI_PASSWORD", "testpass")
 os.environ.setdefault("WEB_URL", "http://localhost:3000")
 os.environ.setdefault("ENV", "test")
+# Tests own their encryption key; never a real one.
+from cryptography.fernet import Fernet  # noqa: E402
+os.environ.setdefault("SITES_ENCRYPTION_KEY", Fernet.generate_key().decode())
+
+TEST_GHOST_KEY = "6489abc:" + "ab" * 32
+
+
+async def add_site(db, slug="christianmendieta", *, url=None, is_default=True, enabled=True, author_id="author-1"):
+    """Insert a Site with an encrypted test Admin key and return it."""
+    from api.models import Site
+    from api.site_crypto import encrypt_secret
+    site = Site(
+        slug=slug, name=f"{slug}.test", ghost_api_url=url or f"https://{slug}.test",
+        ghost_admin_key_enc=encrypt_secret(TEST_GHOST_KEY), ghost_author_id=author_id,
+        is_default=is_default, enabled=enabled,
+    )
+    db.add(site)
+    await db.commit()
+    await db.refresh(site)
+    return site
 
 TEST_DATABASE_URL = os.environ["DATABASE_URL"]
 assert "blogforge_test" in TEST_DATABASE_URL, "Must use test database — set DATABASE_URL to point at blogforge_test"

@@ -127,6 +127,8 @@ async def _run_job(job_id, session_factory) -> None:
             word_count = job.word_count
             instructions = job.instructions or ""
             session_notes = (job.session_notes or "").strip()
+            from api.sites import ghost_run_config
+            run_config = ghost_run_config(job.site)
 
             settings_result = await db.execute(select(Settings))
             settings = settings_result.scalar_one_or_none()
@@ -231,7 +233,7 @@ async def _run_job(job_id, session_factory) -> None:
         }
         accumulated: dict = dict(initial_state)
 
-        for chunk in graph.stream(initial_state):
+        for chunk in graph.stream(initial_state, run_config):
             node_name = next(iter(chunk))
             accumulated.update(chunk[node_name])
 

@@ -152,7 +152,7 @@ async def test_publish_completed_calls_publisher(session_factory, seeded_setting
         await db.commit()
         job_id = str(job.id)
 
-    def fake_publisher(state):
+    def fake_publisher(state, config=None):
         return {
             "publication_status": "published",
             "ghost_post_url": "https://ghost.test/p/1",
@@ -178,7 +178,7 @@ async def test_publish_surfaces_ghost_failure(session_factory, seeded_settings, 
         await db.commit()
         job_id = str(job.id)
 
-    def fake_publisher(state):
+    def fake_publisher(state, config=None):
         return {"publication_status": "failed", "errors": ["Ghost 401 Unauthorized"]}
     monkeypatch.setattr("agentic.nodes.publisher.publisher_node", fake_publisher)
 
@@ -319,3 +319,28 @@ async def test_retry_copies_session_notes(session_factory, seeded_settings):
         new_job = await db.get(Job, uuid.UUID(out["job_id"]))
         assert new_job.session_notes == "notes"
         assert new_job.instructions == "i"
+
+
+async def test_publish_uses_the_jobs_site(session_factory, seeded_settings, monkeypatch):
+    from tests.api.conftest import add_site, TEST_GHOST_KEY
+    async with session_factory() as db:
+        await add_site(db, "christianmendieta")
+        site = await add_site(db, "boralio", url="https://cms.boralio.test", is_default=False)
+        job = Job(topic="P", tone="t", word_count=100, status="completed",
+                  result={"final_content": "# T"}, site_id=site.id)
+        db.add(job)
+        await db.commit()
+        job_id = str(job.id)
+
+    seen = {}
+
+    def fake_publisher(state, config=None):
+        seen.update(config["configurable"]["ghost"])
+        return {"publication_status": "published", "ghost_post_url": "u", "ghost_post_id": "i"}
+    monkeypatch.setattr("agentic.nodes.publisher.publisher_node", fake_publisher)
+
+    await publish_blog_impl(session_factory, job_id)
+    assert seen == {"api_url": "https://cms.boralio.test", "api_key": TEST_GHOST_KEY, "author_id": "author-1"}
+    async with session_factory() as db:
+        job = await db.get(Job, uuid.UUID(job_id))
+        assert TEST_GHOST_KEY not in str(job.result)

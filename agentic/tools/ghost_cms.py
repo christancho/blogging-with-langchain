@@ -8,7 +8,6 @@ import markdown
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 from langchain.tools import BaseTool
-from pydantic import Field
 
 from agentic.config import Config
 
@@ -35,9 +34,10 @@ class GhostCMSTool(BaseTool):
     Returns the published post ID and URL.
     """
 
-    api_key: str = Field(default_factory=lambda: Config.GHOST_API_KEY)
-    api_url: str = Field(default_factory=lambda: Config.GHOST_API_URL)
-    author_id: Optional[str] = Field(default_factory=lambda: Config.GHOST_AUTHOR_ID)
+    # Always the target site's credentials (api/sites.py), never env defaults.
+    api_key: str
+    api_url: str
+    author_id: Optional[str] = None
 
     def _run(self, input_data: str) -> str:
         """
@@ -254,7 +254,7 @@ def publish_to_ghost(
     Returns:
         Dictionary with publication result
     """
-    tool = GhostCMSTool()
+    tool = GhostCMSTool(api_url=Config.GHOST_API_URL, api_key=Config.GHOST_API_KEY, author_id=Config.GHOST_AUTHOR_ID)
     input_data = {
         "title": title,
         "content": content,
