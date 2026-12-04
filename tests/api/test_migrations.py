@@ -36,8 +36,99 @@ async def test_alembic_upgrade_head_on_fresh_database():
             trigger = await conn.fetchval("SELECT tgname FROM pg_trigger WHERE tgname = 'jobs_changed_notify'")
         finally:
             await conn.close()
-        assert {"jobs", "settings", "alembic_version"} <= tables
+        assert {"jobs", "settings", "sites", "alembic_version"} <= tables
         assert trigger == "jobs_changed_notify"
     finally:
         await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}"')
         await admin.close()
+
+
+PRE_SITES_REVISION = "e4b8c2d1a9f3"
+GHOST_ENV = {
+    "GHOST_API_URL": "https://christianmendieta.ca",
+    "GHOST_API_KEY": "6489abc:" + "ab" * 32,
+    "GHOST_AUTHOR_ID": "author-1",
+}
+
+
+def _alembic(db_url: str, target: str, extra_env: dict) -> subprocess.CompletedProcess:
+    """Run `alembic upgrade <target>` against db_url; GHOST_*/key come only from extra_env."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GHOST_") and k != "SITES_ENCRYPTION_KEY"}
+    env.update({"DATABASE_URL": db_url, **extra_env})
+    return subprocess.run(
+        [sys.executable, "-m", "alembic", "--config", "api/alembic.ini", "upgrade", target],
+        cwd=REPO_ROOT, env=env, capture_output=True, text=True, timeout=120,
+    )
+
+
+async def _with_old_job(run):
+    """Create a DB at the pre-sites revision holding one job, then call run(db_url, base)."""
+    db_name = f"migr_{uuid.uuid4().hex[:12]}"
+    admin = await asyncpg.connect(DSN)
+    await admin.execute(f'CREATE DATABASE "{db_name}"')
+    base, _, _ = DSN.rpartition("/")
+    db_url = f"{base}/{db_name}".replace("postgresql://", "postgresql+asyncpg://", 1)
+    try:
+        proc = _alembic(db_url, PRE_SITES_REVISION, {})
+        assert proc.returncode == 0, proc.stderr[-2000:]
+        conn = await asyncpg.connect(f"{base}/{db_name}")
+        try:
+            await conn.execute(
+                "INSERT INTO jobs (id, topic, tone, word_count, status) VALUES ($1, 'old', 'warm', 100, 'completed')",
+                uuid.uuid4(),
+            )
+        finally:
+            await conn.close()
+        await run(db_url, f"{base}/{db_name}")
+    finally:
+        await admin.execute(f'DROP DATABASE IF EXISTS "{db_name}" WITH (FORCE)')
+        await admin.close()
+
+
+async def test_migration_seeds_default_site_from_env_and_backfills_jobs():
+    from cryptography.fernet import Fernet
+    key = Fernet.generate_key().decode()
+
+    async def run(db_url, plain_url):
+        proc = _alembic(db_url, "head", {**GHOST_ENV, "SITES_ENCRYPTION_KEY": key})
+        assert proc.returncode == 0, proc.stderr[-2000:]
+        conn = await asyncpg.connect(plain_url)
+        try:
+            sites = await conn.fetch("SELECT * FROM sites")
+            orphans = await conn.fetchval("SELECT count(*) FROM jobs WHERE site_id IS NULL")
+        finally:
+            await conn.close()
+        assert len(sites) == 1
+        site = sites[0]
+        assert site["slug"] == "christianmendieta"
+        assert site["ghost_api_url"] == "https://christianmendieta.ca"
+        assert site["ghost_author_id"] == "author-1"
+        assert site["is_default"] is True and site["enabled"] is True
+        assert GHOST_ENV["GHOST_API_KEY"] not in site["ghost_admin_key_enc"]
+        assert Fernet(key.encode()).decrypt(site["ghost_admin_key_enc"].encode()).decode() == GHOST_ENV["GHOST_API_KEY"]
+        assert orphans == 0
+
+    await _with_old_job(run)
+
+
+async def test_migration_without_ghost_env_seeds_nothing():
+    async def run(db_url, plain_url):
+        proc = _alembic(db_url, "head", {})
+        assert proc.returncode == 0, proc.stderr[-2000:]
+        conn = await asyncpg.connect(plain_url)
+        try:
+            assert await conn.fetchval("SELECT count(*) FROM sites") == 0
+            assert await conn.fetchval("SELECT count(*) FROM jobs WHERE site_id IS NULL") == 1
+        finally:
+            await conn.close()
+
+    await _with_old_job(run)
+
+
+async def test_migration_with_ghost_env_but_no_encryption_key_fails_clearly():
+    async def run(db_url, plain_url):
+        proc = _alembic(db_url, "head", GHOST_ENV)
+        assert proc.returncode != 0
+        assert "SITES_ENCRYPTION_KEY" in proc.stderr
+
+    await _with_old_job(run)
