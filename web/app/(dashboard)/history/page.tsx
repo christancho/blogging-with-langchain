@@ -96,6 +96,7 @@ export default function HistoryPage() {
                 {new Date(job.created_at).toLocaleDateString('en-CA', {
                   year: 'numeric', month: 'short', day: 'numeric',
                 })}
+                {job.site && ` · ${job.site.name}`}
               </p>
             </div>
             <HistoryBadge status={job.status} />

@@ -1,9 +1,31 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import DDL, String, Integer, Text, DateTime, Boolean, event, func
+from sqlalchemy import DDL, ForeignKey, Index, String, Integer, Text, DateTime, Boolean, event, func, text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID, JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from api.db import Base
+
+
+class Site(Base):
+    """A Ghost blog the writer can publish to. The Admin API key is stored encrypted."""
+
+    __tablename__ = "sites"
+    # At most one default site.
+    __table_args__ = (
+        Index("uq_sites_one_default", "is_default", unique=True, postgresql_where=text("is_default")),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    slug: Mapped[str] = mapped_column(String(50), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    ghost_api_url: Mapped[str] = mapped_column(Text, nullable=False)
+    ghost_admin_key_enc: Mapped[str] = mapped_column(Text, nullable=False)
+    ghost_author_id: Mapped[str | None] = mapped_column(Text, nullable=True)
+    is_default: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=False)
+    enabled: Mapped[bool] = mapped_column(Boolean(), nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class Job(Base):
@@ -12,6 +34,9 @@ class Job(Base):
     __tablename__ = "jobs"
 
     id: Mapped[uuid.UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    # Nullable only for jobs that predate any configured site.
+    site_id: Mapped[int | None] = mapped_column(ForeignKey("sites.id"), nullable=True, index=True)
+    site: Mapped[Site | None] = relationship(lazy="selectin")
     topic: Mapped[str] = mapped_column(Text, nullable=False)
     tone: Mapped[str] = mapped_column(Text, nullable=False)
     word_count: Mapped[int] = mapped_column(Integer, nullable=False)

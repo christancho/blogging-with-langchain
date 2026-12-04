@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { jobs, settings } from '@/lib/api';
+import { jobs, settings, sites, Site } from '@/lib/api';
+import { defaultSiteSlug } from '@/lib/sites';
 
 const TONE_PRESETS = [
   { name: 'Conversational', value: 'friendly, conversational, and approachable — like a knowledgeable friend explaining something they care about, while remaining authoritative and well-researched' },
@@ -20,6 +21,8 @@ export default function NewPostPage() {
   const [wordCount, setWordCount] = useState(3500);
   const [instructions, setInstructions] = useState('');
   const [sessionNotes, setSessionNotes] = useState('');
+  const [siteList, setSiteList] = useState<Site[]>([]);
+  const [site, setSite] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showToneDropdown, setShowToneDropdown] = useState(false);
@@ -34,6 +37,11 @@ export default function NewPostPage() {
       setToneDisplay(matched ? matched.name : s.default_tone);
       setWordCount(s.default_word_count);
     }).catch((err) => console.error('Failed to load settings:', err));
+    sites.list().then(list => {
+      const enabled = list.filter(s => s.enabled);
+      setSiteList(enabled);
+      setSite(defaultSiteSlug(enabled));
+    }).catch((err) => console.error('Failed to load sites:', err));
   }, []);
 
   useEffect(() => {
@@ -60,6 +68,7 @@ export default function NewPostPage() {
         word_count: wordCount || undefined,
         instructions: instructions || undefined,
         session_notes: sessionNotes || undefined,
+        site: site || undefined,
       });
       router.push('/queue');
     } catch {
@@ -86,6 +95,20 @@ export default function NewPostPage() {
             className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
+        {siteList.length > 0 && (
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Publish to</label>
+            <select
+              value={site}
+              onChange={e => setSite(e.target.value)}
+              className="w-full border border-gray-300 rounded-md px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              {siteList.map(s => (
+                <option key={s.slug} value={s.slug}>{s.name}{s.is_default ? ' (default)' : ''}</option>
+              ))}
+            </select>
+          </div>
+        )}
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Tone</label>
           <div className="relative">

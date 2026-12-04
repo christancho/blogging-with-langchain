@@ -15,6 +15,7 @@ from api.models import Job, JOBS_CHANNEL
 from api.auth import require_auth
 from api.pg_dsn import plain_dsn
 from api.log_stream import channel_for, count_completed_lines
+from api.sites import resolve_site, site_summary
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 
@@ -30,6 +31,7 @@ class JobCreate(BaseModel):
     word_count: int | None = None
     instructions: str | None = None
     session_notes: str | None = None
+    site: str | None = None  # site slug; None = the default site
 
 
 def _serialize(job: Job, include_result: bool = False) -> dict:
@@ -46,6 +48,7 @@ def _serialize(job: Job, include_result: bool = False) -> dict:
         "completed_at": job.completed_at.isoformat() if job.completed_at else None,
         "current_node": job.current_node,
         "error": job.error,
+        "site": site_summary(job.site),
     }
     if include_result:
         d["result"] = job.result
@@ -63,7 +66,12 @@ async def list_jobs(db: AsyncSession = Depends(get_db), _: str = Depends(require
 async def create_job(body: JobCreate, db: AsyncSession = Depends(get_db), _: str = Depends(require_auth)):
     """Add a new job to the queue as pending."""
     from agentic.config import Config
+    try:
+        site = await resolve_site(db, body.site)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     job = Job(
+        site=site,
         topic=body.topic,
         tone=body.tone or Config.BLOG_TONE,
         word_count=body.word_count or Config.WORD_COUNT_TARGET,
@@ -291,7 +299,8 @@ async def publish_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: 
         raise HTTPException(status_code=409, detail="Job has no result to publish")
 
     from agentic.nodes.publisher import publisher_node
-    state_updates = publisher_node(job.result)
+    from api.sites import ghost_run_config
+    state_updates = publisher_node(job.result, ghost_run_config(job.site))
 
     if state_updates.get("publication_status") == "failed":
         raise HTTPException(status_code=502, detail=state_updates.get("errors", ["Ghost publish failed"])[-1])
@@ -312,6 +321,7 @@ async def retry_job(job_id: uuid.UUID, db: AsyncSession = Depends(get_db), _: st
         raise HTTPException(status_code=409, detail="Only failed jobs can be retried")
 
     new_job = Job(
+        site_id=original.site_id,
         topic=original.topic,
         tone=original.tone,
         word_count=original.word_count,

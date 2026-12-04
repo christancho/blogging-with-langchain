@@ -15,7 +15,7 @@ DSN = plain_dsn(os.environ["DATABASE_URL"])
 
 class _FakeGraph:
     """Stands in for the compiled LangGraph: prints then yields node chunks."""
-    def stream(self, initial_state):
+    def stream(self, initial_state, config=None):
         print("RESEARCH: found 3 sources")
         yield {"research": {"research_summary": "x"}}
         print("WRITER: drafting")

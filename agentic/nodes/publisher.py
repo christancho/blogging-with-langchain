@@ -5,17 +5,22 @@ import json
 from datetime import datetime
 from typing import Dict, Any
 
+from langchain_core.runnables import RunnableConfig
+
 from agentic.state import BlogState
 from agentic.config import Config
 from agentic.tools import GhostCMSTool
 
 
-def publisher_node(state: BlogState) -> Dict[str, Any]:
+def publisher_node(state: BlogState, config: RunnableConfig | None = None) -> Dict[str, Any]:
     """
     Publisher node: Publish article to Ghost CMS
 
     Args:
         state: Current blog state
+        config: LangGraph run config. config["configurable"]["ghost"] holds the
+            target site's {api_url, api_key, author_id}. Credentials travel here,
+            not in state, because the API stores the whole state in jobs.result.
 
     Returns:
         Partial state update with publication results
@@ -66,8 +71,20 @@ def publisher_node(state: BlogState) -> Dict[str, Any]:
     except Exception as e:
         print(f"\n✗ Failed to save locally: {str(e)}")
 
-    # Publish to Ghost CMS
-    ghost_tool = GhostCMSTool()
+    # Publish to Ghost CMS (the job's site)
+    ghost = ((config or {}).get("configurable") or {}).get("ghost")
+    if not ghost:
+        error_msg = "No Ghost site configured for this job: add one under Settings > Sites"
+        print(f"\n✗ Publication failed: {error_msg}")
+        return {
+            "ghost_post_id": None,
+            "ghost_post_url": None,
+            "publication_status": "failed",
+            "timestamp": datetime.now().isoformat(),
+            "errors": state.get("errors", []) + [f"Publication error: {error_msg}"]
+        }
+    print(f"  - Site: {ghost['api_url']}")
+    ghost_tool = GhostCMSTool(api_url=ghost["api_url"], api_key=ghost["api_key"], author_id=ghost.get("author_id"))
 
     # Remove H1 title from content to avoid duplication in Ghost CMS
     # (title is sent separately, content shouldn't include it)

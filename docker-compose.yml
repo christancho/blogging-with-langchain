@@ -33,6 +33,10 @@ services:
       GHOST_API_KEY: ${GHOST_API_KEY}
       GHOST_API_URL: ${GHOST_API_URL}
       GHOST_AUTHOR_ID: ${GHOST_AUTHOR_ID}
+      # Encrypts per-site Ghost Admin keys in Postgres (Settings > Sites).
+      # Required once a site exists; the migration needs it to seed the first
+      # site from GHOST_*. Generate: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      SITES_ENCRYPTION_KEY: ${SITES_ENCRYPTION_KEY}
       LANGCHAIN_TRACING_V2: ${LANGCHAIN_TRACING_V2}
       LANGCHAIN_API_KEY: ${LANGCHAIN_API_KEY}
       LANGCHAIN_PROJECT: ${LANGCHAIN_PROJECT}

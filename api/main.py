@@ -9,9 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from api.db import get_db, AsyncSessionLocal
 from api.models import Settings
+from api.sites import check_sites_key
 from api.auth import hash_password, verify_password, create_token, require_auth
 from api.routes import settings as settings_router
 from api.routes import jobs as jobs_router
+from api.routes import sites as sites_router
 from api.mcp_server import build_mcp, build_mcp_app
 from api.mcp_auth import CloudflareAccessMiddleware, build_cloudflare_access_verifier, require_auth_config_or_warn
 
@@ -41,6 +43,11 @@ async def lifespan(app: FastAPI):
                     await db.commit()
             _log.info("STARTUP [1/3] settings seeded")
 
+            # Refuse to start if sites exist but SITES_ENCRYPTION_KEY is missing/wrong:
+            # every publish would fail later with a less obvious error.
+            async with AsyncSessionLocal() as db:
+                await check_sites_key(db)
+
             if os.environ.get("ENV") != "test":
                 _log.info("STARTUP [2/3] importing worker module...")
                 from api.worker import start_worker
@@ -67,6 +74,7 @@ app.add_middleware(
 
 app.include_router(settings_router.router)
 app.include_router(jobs_router.router)
+app.include_router(sites_router.router)
 
 
 class LoginRequest(BaseModel):

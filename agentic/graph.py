@@ -167,8 +167,14 @@ def generate_blog_post(
         "fact_check_feedback": ""
     }
 
-    # Run the graph
-    final_state = blog_graph.invoke(initial_state)
+    # Run the graph. The CLI publishes to the site in GHOST_* env (the API
+    # passes the job's site instead; see api/sites.py).
+    ghost = {
+        "api_url": Config.GHOST_API_URL,
+        "api_key": Config.GHOST_API_KEY,
+        "author_id": Config.GHOST_AUTHOR_ID,
+    } if Config.GHOST_API_URL and Config.GHOST_API_KEY else None
+    final_state = blog_graph.invoke(initial_state, {"configurable": {"ghost": ghost}})
 
     print("\n" + "="*80)
     print("WORKFLOW COMPLETED")

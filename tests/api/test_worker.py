@@ -219,3 +219,43 @@ async def test_run_job_prints_per_step_models(db, seeded_settings, capsys):
 
     out = capsys.readouterr().out
     assert "Per-step models:\n  writer: a/opus" in out
+
+
+async def test_run_job_passes_site_credentials_via_config_not_state(db, seeded_settings):
+    """The job's site creds reach the graph via config and never land in job.result."""
+    from tests.api.conftest import add_site, TEST_GHOST_KEY
+    site = await add_site(db, "boralio", url="https://cms.boralio.test", is_default=False)
+    job = Job(topic="Site topic", tone="informative", word_count=3500, status="pending", site_id=site.id)
+    db.add(job)
+    await db.flush()
+
+    mock_graph = MagicMock()
+    mock_graph.stream.return_value = iter([{"writer": {"article_content": "done"}}])
+
+    with patch("api.worker.create_blog_graph", return_value=mock_graph):
+        from api.worker import _run_job
+        await _run_job(job.id, make_session_factory(db))
+
+    config = mock_graph.stream.call_args[0][1]
+    assert config["configurable"]["ghost"] == {
+        "api_url": "https://cms.boralio.test", "api_key": TEST_GHOST_KEY, "author_id": "author-1",
+    }
+    await db.refresh(job)
+    assert job.status == "completed"
+    assert TEST_GHOST_KEY not in str(job.result)
+    assert TEST_GHOST_KEY not in (job.logs or "")
+
+
+async def test_run_job_without_site_passes_no_credentials(db, seeded_settings):
+    job = Job(topic="Old job", tone="informative", word_count=3500, status="pending")
+    db.add(job)
+    await db.flush()
+
+    mock_graph = MagicMock()
+    mock_graph.stream.return_value = iter([{"writer": {"article_content": "done"}}])
+
+    with patch("api.worker.create_blog_graph", return_value=mock_graph):
+        from api.worker import _run_job
+        await _run_job(job.id, make_session_factory(db))
+
+    assert mock_graph.stream.call_args[0][1]["configurable"]["ghost"] is None

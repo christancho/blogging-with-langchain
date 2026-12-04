@@ -8,9 +8,36 @@ import markdown
 from datetime import datetime, timedelta
 from typing import Dict, Any, Optional
 from langchain.tools import BaseTool
-from pydantic import Field
 
 from agentic.config import Config
+
+
+def ghost_admin_token(api_key: str) -> str:
+    """
+    Generate a short-lived JWT for the Ghost Admin API
+
+    Args:
+        api_key: Admin API key in Ghost's "id:hexsecret" form
+
+    Returns:
+        JWT token string (5 minute expiry)
+    """
+    # Split the key into ID and SECRET
+    id_part, secret_part = api_key.split(':')
+
+    iat = int(datetime.now().timestamp())
+    payload = {
+        'iat': iat,
+        'exp': iat + 5 * 60,  # 5 minutes expiration
+        'aud': '/admin/'
+    }
+
+    return jwt.encode(
+        payload,
+        bytes.fromhex(secret_part),
+        algorithm='HS256',
+        headers={'kid': id_part}
+    )
 
 
 class GhostCMSTool(BaseTool):
@@ -35,9 +62,10 @@ class GhostCMSTool(BaseTool):
     Returns the published post ID and URL.
     """
 
-    api_key: str = Field(default_factory=lambda: Config.GHOST_API_KEY)
-    api_url: str = Field(default_factory=lambda: Config.GHOST_API_URL)
-    author_id: Optional[str] = Field(default_factory=lambda: Config.GHOST_AUTHOR_ID)
+    # Always the target site's credentials (api/sites.py), never env defaults.
+    api_key: str
+    api_url: str
+    author_id: Optional[str] = None
 
     def _run(self, input_data: str) -> str:
         """
@@ -169,27 +197,7 @@ class GhostCMSTool(BaseTool):
         Returns:
             JWT token string
         """
-        # Split the key into ID and SECRET
-        id_part, secret_part = self.api_key.split(':')
-
-        # Prepare JWT payload
-        iat = int(datetime.now().timestamp())
-
-        payload = {
-            'iat': iat,
-            'exp': iat + 5 * 60,  # 5 minutes expiration
-            'aud': '/admin/'
-        }
-
-        # Encode JWT
-        token = jwt.encode(
-            payload,
-            bytes.fromhex(secret_part),
-            algorithm='HS256',
-            headers={'kid': id_part}
-        )
-
-        return token
+        return ghost_admin_token(self.api_key)
 
     def _markdown_to_html(self, content: str) -> str:
         """
@@ -254,7 +262,7 @@ def publish_to_ghost(
     Returns:
         Dictionary with publication result
     """
-    tool = GhostCMSTool()
+    tool = GhostCMSTool(api_url=Config.GHOST_API_URL, api_key=Config.GHOST_API_KEY, author_id=Config.GHOST_AUTHOR_ID)
     input_data = {
         "title": title,
         "content": content,
