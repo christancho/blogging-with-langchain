@@ -119,7 +119,7 @@ export default function SitesPage() {
             Admin API key
             <input value={form.ghost_admin_key} onChange={set('ghost_admin_key')} required={!editing}
               type="password" autoComplete="off"
-              placeholder={editing ? 'Saved. Leave blank to keep it' : 'Ghost > Settings > Integrations'}
+              placeholder={editing ? 'Saved. Blank keeps it; required if you change the URL' : 'Ghost > Settings > Integrations'}
               className={`${INPUT} mt-1 font-mono`} />
           </label>
           <label className="block text-sm text-gray-700">

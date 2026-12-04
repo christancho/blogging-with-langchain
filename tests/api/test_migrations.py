@@ -132,3 +132,20 @@ async def test_migration_with_ghost_env_but_no_encryption_key_fails_clearly():
         assert "SITES_ENCRYPTION_KEY" in proc.stderr
 
     await _with_old_job(run)
+
+
+def _load_sites_migration():
+    import importlib.util
+    path = os.path.join(REPO_ROOT, "api/alembic/versions/f1a7c3e9b2d4_add_sites.py")
+    spec = importlib.util.spec_from_file_location("sites_migration", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_seed_slug_is_always_a_valid_slug():
+    slug_for = _load_sites_migration()._slug_for
+    assert slug_for("https://www.christianmendieta.ca") == ("christianmendieta", "christianmendieta.ca")
+    assert slug_for("http://localhost:2368")[0] == "localhost"
+    assert slug_for("https://" + "a" * 80 + ".com")[0] == "a" * 50
+    assert slug_for("http://10.0.0.5:2368")[0] == "default"

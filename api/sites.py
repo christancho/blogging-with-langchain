@@ -19,7 +19,7 @@ async def resolve_site(db, slug: str | None) -> Site | None:
         ValueError: If the slug doesn't match an enabled site.
     """
     if slug is None:
-        return (await db.execute(select(Site).where(Site.is_default))).scalar_one_or_none()
+        return (await db.execute(select(Site).where(Site.is_default, Site.enabled))).scalar_one_or_none()
     site = (await db.execute(select(Site).where(Site.slug == slug, Site.enabled))).scalar_one_or_none()
     if site is None:
         raise ValueError(f"Unknown or disabled site: {slug}")

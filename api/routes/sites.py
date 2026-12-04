@@ -24,6 +24,12 @@ def _check_url(v: str | None) -> str | None:
     return v.rstrip("/") if v else v
 
 
+def _check_name(v: str | None) -> str | None:
+    if v is not None and not v.strip():
+        raise ValueError("name can't be empty")
+    return v.strip() if v else v
+
+
 def _check_key(v: str | None) -> str | None:
     if v and not _KEY_RE.match(v.strip()):
         raise ValueError("ghost_admin_key must look like <id>:<hex secret> (Ghost > Integrations)")
@@ -45,6 +51,11 @@ class SiteCreate(BaseModel):
             raise ValueError("slug: lowercase letters, digits and dashes (max 50)")
         return v
 
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v):
+        return _check_name(v)
+
     @field_validator("ghost_api_url")
     @classmethod
     def _url(cls, v):
@@ -63,6 +74,11 @@ class SiteUpdate(BaseModel):
     ghost_author_id: str | None = None
     enabled: bool | None = None
     is_default: bool | None = None
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v):
+        return _check_name(v)
 
     @field_validator("ghost_api_url")
     @classmethod
@@ -106,10 +122,12 @@ async def list_sites(db: AsyncSession = Depends(get_db), _: str = Depends(requir
 
 @router.post("", status_code=201)
 async def create_site(body: SiteCreate, db: AsyncSession = Depends(get_db), _: str = Depends(require_auth)):
-    """Add a site. The first site becomes the default."""
+    """Add a site. The first site becomes the default and adopts jobs that have no site."""
     if (await db.execute(select(Site).where(Site.slug == body.slug))).scalar_one_or_none():
         raise HTTPException(status_code=409, detail=f"A site with slug '{body.slug}' already exists")
     has_default = (await db.execute(select(exists().where(Site.is_default)))).scalar()
+    if not has_default and not body.enabled:
+        raise HTTPException(status_code=409, detail="The first site becomes the default, so it must be enabled")
     site = Site(
         slug=body.slug,
         name=body.name,
@@ -120,6 +138,10 @@ async def create_site(body: SiteCreate, db: AsyncSession = Depends(get_db), _: s
         is_default=not has_default,
     )
     db.add(site)
+    if site.is_default:
+        # Jobs created before any site existed (no GHOST_* at migration time) publish here.
+        await db.flush()
+        await db.execute(update(Job).where(Job.site_id.is_(None)).values(site_id=site.id))
     await db.commit()
     await db.refresh(site)
     return _serialize(site)
@@ -138,6 +160,9 @@ async def update_site(
         raise HTTPException(status_code=409, detail="A disabled site can't be the default")
     if body.is_default is False and site.is_default:
         raise HTTPException(status_code=409, detail="Make another site the default instead")
+    if body.ghost_api_url is not None and body.ghost_api_url != site.ghost_api_url and not body.ghost_admin_key:
+        # Otherwise "Test connection" would sign a token with the stored key and send it to the new URL.
+        raise HTTPException(status_code=422, detail="Changing the Ghost URL requires re-entering the Admin API key")
 
     if body.name is not None:
         site.name = body.name

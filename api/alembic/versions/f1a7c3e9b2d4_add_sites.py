@@ -5,7 +5,9 @@ Revises: e4b8c2d1a9f3
 Create Date: 2026-12-04
 
 """
+import ipaddress
 import os
+import re
 from typing import Sequence, Union
 from urllib.parse import urlparse
 
@@ -19,9 +21,19 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def _slug_for(url: str) -> tuple[str, str]:
-    """Derive (slug, name) from a Ghost URL: https://christianmendieta.ca -> christianmendieta."""
-    host = (urlparse(url).hostname or url).removeprefix("www.")
-    return host.split(".")[0], host
+    """Derive (slug, name) from a Ghost URL: https://christianmendieta.ca -> christianmendieta.
+
+    The slug always matches the API's slug rules (lowercase, digits, dashes, max 50);
+    IP hosts or anything that slugifies to nothing become "default".
+    """
+    host = (urlparse(url).hostname or url).lower().removeprefix("www.")
+    try:
+        ipaddress.ip_address(host)
+        return "default", host
+    except ValueError:
+        pass
+    slug = re.sub(r"[^a-z0-9-]+", "-", host.split(".")[0]).strip("-")[:50].strip("-")
+    return slug or "default", host
 
 
 def upgrade() -> None:

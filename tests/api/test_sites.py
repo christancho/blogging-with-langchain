@@ -56,6 +56,7 @@ async def test_list_sites_never_returns_keys(authed_client, db, seeded_settings)
     {"slug": "Bad Slug"},
     {"ghost_api_url": "cms.boralio.test"},
     {"ghost_admin_key": "not-a-key"},
+    {"name": "   "},
 ])
 async def test_create_site_validates_input(authed_client, seeded_settings, over):
     assert (await authed_client.post("/sites", json=_body(**over))).status_code == 422
@@ -210,3 +211,37 @@ async def test_startup_check_fails_when_sites_exist_and_key_is_missing_or_wrong(
         monkeypatch.setenv("SITES_ENCRYPTION_KEY", Fernet.generate_key().decode())
     with pytest.raises(SiteKeyError, match="SITES_ENCRYPTION_KEY"):
         await check_sites_key(db)
+
+
+async def test_first_site_must_be_enabled(authed_client, seeded_settings):
+    resp = await authed_client.post("/sites", json=_body(enabled=False))
+    assert resp.status_code == 409
+
+
+async def test_changing_url_requires_reentering_the_key(authed_client, db, seeded_settings):
+    """Otherwise the stored key could be used to sign a token sent to an arbitrary URL."""
+    site = await add_site(db, "boralio")
+    resp = await authed_client.put(f"/sites/{site.id}", json={"ghost_api_url": "https://evil.test"})
+    assert resp.status_code == 422
+    assert "key" in resp.json()["detail"].lower()
+    resp = await authed_client.put(f"/sites/{site.id}", json={"ghost_api_url": "https://new.test", "ghost_admin_key": NEW_KEY})
+    assert resp.status_code == 200
+    # Same URL resent without a key is fine (the edit form always sends the URL).
+    resp = await authed_client.put(f"/sites/{site.id}", json={"ghost_api_url": "https://new.test", "name": "N"})
+    assert resp.status_code == 200
+
+
+async def test_first_site_adopts_jobs_without_a_site(authed_client, db, seeded_settings):
+    job = Job(topic="old", tone="t", word_count=1, status="completed")
+    db.add(job)
+    await db.commit()
+    resp = await authed_client.post("/sites", json=_body())
+    assert resp.status_code == 201
+    await db.refresh(job)
+    assert job.site_id == resp.json()["id"]
+
+
+async def test_resolve_site_ignores_a_disabled_default(db):
+    from api.sites import resolve_site
+    await add_site(db, "christianmendieta", enabled=False)
+    assert await resolve_site(db, None) is None
