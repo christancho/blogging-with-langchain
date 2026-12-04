@@ -1,6 +1,34 @@
 """Site lookup and the Ghost credentials handed to the publisher."""
+from sqlalchemy import select
+
 from api.models import Site
 from api.site_crypto import decrypt_secret
+
+
+async def resolve_site(db, slug: str | None) -> Site | None:
+    """Pick the site a new job publishes to.
+
+    Args:
+        db: An async SQLAlchemy session.
+        slug: Requested site slug, or None for the default site.
+
+    Returns:
+        The Site, or None when no slug was given and no default site exists.
+
+    Raises:
+        ValueError: If the slug doesn't match an enabled site.
+    """
+    if slug is None:
+        return (await db.execute(select(Site).where(Site.is_default))).scalar_one_or_none()
+    site = (await db.execute(select(Site).where(Site.slug == slug, Site.enabled))).scalar_one_or_none()
+    if site is None:
+        raise ValueError(f"Unknown or disabled site: {slug}")
+    return site
+
+
+def site_summary(site: Site | None) -> dict | None:
+    """Public {slug, name} for a job's site, or None."""
+    return {"slug": site.slug, "name": site.name} if site else None
 
 
 def ghost_run_config(site: Site | None) -> dict:

@@ -344,3 +344,46 @@ async def test_publish_uses_the_jobs_site(session_factory, seeded_settings, monk
     async with session_factory() as db:
         job = await db.get(Job, uuid.UUID(job_id))
         assert TEST_GHOST_KEY not in str(job.result)
+
+
+async def test_generate_blog_with_site(session_factory, seeded_settings):
+    from tests.api.conftest import add_site
+    async with session_factory() as db:
+        await add_site(db, "christianmendieta")
+        site = await add_site(db, "boralio", is_default=False)
+    out = await generate_blog_impl(session_factory, topic="T", site="boralio")
+    async with session_factory() as db:
+        job = await db.get(Job, uuid.UUID(out["job_id"]))
+        assert job.site_id == site.id
+    got = await get_job_impl(session_factory, out["job_id"])
+    assert got["site"] == "boralio"
+
+
+async def test_generate_blog_defaults_to_default_site(session_factory, seeded_settings):
+    from tests.api.conftest import add_site
+    async with session_factory() as db:
+        site = await add_site(db, "christianmendieta")
+    out = await generate_blog_impl(session_factory, topic="T")
+    async with session_factory() as db:
+        assert (await db.get(Job, uuid.UUID(out["job_id"]))).site_id == site.id
+
+
+async def test_generate_blog_unknown_site(session_factory, seeded_settings):
+    from tests.api.conftest import add_site
+    async with session_factory() as db:
+        await add_site(db, "christianmendieta")
+    with pytest.raises(ValueError, match="Unknown or disabled site: nope"):
+        await generate_blog_impl(session_factory, topic="T", site="nope")
+
+
+async def test_retry_blog_keeps_site(session_factory, seeded_settings):
+    from tests.api.conftest import add_site
+    async with session_factory() as db:
+        site = await add_site(db, "boralio")
+        job = Job(topic="F", tone="t", word_count=100, status="failed", site_id=site.id)
+        db.add(job)
+        await db.commit()
+        job_id = str(job.id)
+    out = await retry_blog_impl(session_factory, job_id)
+    async with session_factory() as db:
+        assert (await db.get(Job, uuid.UUID(out["job_id"]))).site_id == site.id

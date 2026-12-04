@@ -125,3 +125,60 @@ async def test_publish_job_uses_the_jobs_site(authed_client, db, seeded_settings
     assert resp.status_code == 200, resp.text
     assert resp.json()["url"] == "https://cms.boralio.test/p"
     assert seen == {"api_url": "https://cms.boralio.test", "api_key": TEST_GHOST_KEY, "author_id": "author-1"}
+
+
+async def test_create_job_defaults_to_default_site(authed_client, db, seeded_settings):
+    from tests.api.conftest import add_site
+    site = await add_site(db, "christianmendieta")
+    await add_site(db, "boralio", is_default=False)
+    resp = await authed_client.post("/jobs", json={"topic": "T"})
+    assert resp.status_code == 201
+    assert resp.json()["site"] == {"slug": "christianmendieta", "name": "christianmendieta.test"}
+    job = await db.get(Job, uuid.UUID(resp.json()["id"]))
+    assert job.site_id == site.id
+
+
+async def test_create_job_with_site_slug(authed_client, db, seeded_settings):
+    from tests.api.conftest import add_site
+    await add_site(db, "christianmendieta")
+    await add_site(db, "boralio", is_default=False)
+    resp = await authed_client.post("/jobs", json={"topic": "T", "site": "boralio"})
+    assert resp.status_code == 201
+    assert resp.json()["site"]["slug"] == "boralio"
+
+
+async def test_create_job_unknown_or_disabled_site_rejected(authed_client, db, seeded_settings):
+    from tests.api.conftest import add_site
+    await add_site(db, "christianmendieta")
+    await add_site(db, "old", is_default=False, enabled=False)
+    for slug in ("nope", "old"):
+        resp = await authed_client.post("/jobs", json={"topic": "T", "site": slug})
+        assert resp.status_code == 422
+        assert slug in resp.json()["detail"]
+
+
+async def test_create_job_without_any_site_has_no_site(authed_client, seeded_settings):
+    resp = await authed_client.post("/jobs", json={"topic": "T"})
+    assert resp.status_code == 201
+    assert resp.json()["site"] is None
+
+
+async def test_retry_keeps_site(authed_client, db, seeded_settings):
+    from tests.api.conftest import add_site
+    await add_site(db, "christianmendieta")
+    site = await add_site(db, "boralio", is_default=False)
+    job = Job(topic="F", tone="t", word_count=100, status="failed", site_id=site.id)
+    db.add(job)
+    await db.commit()
+    resp = await authed_client.post(f"/jobs/{job.id}/retry")
+    assert resp.status_code == 201
+    assert resp.json()["site"]["slug"] == "boralio"
+
+
+async def test_list_jobs_shows_site(authed_client, db, seeded_settings):
+    from tests.api.conftest import add_site
+    site = await add_site(db, "boralio")
+    db.add(Job(topic="S", tone="t", word_count=100, status="pending", site_id=site.id))
+    await db.commit()
+    resp = await authed_client.get("/jobs")
+    assert resp.json()[0]["site"]["slug"] == "boralio"

@@ -7,7 +7,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 from sqlalchemy import select, desc
 
 from agentic.config import Config
-from api.models import Job, Settings
+from api.models import Job, Settings, Site
+from api.sites import resolve_site
 
 
 def _curate_result(result: dict | None) -> dict | None:
@@ -57,6 +58,7 @@ def _serialize_job(job: Job, include_result: bool = False) -> dict:
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "completed_at": job.completed_at.isoformat() if job.completed_at else None,
         "error": job.error,
+        "site": job.site.slug if job.site else None,
     }
     if include_result:
         d["result"] = _curate_result(job.result)
@@ -64,7 +66,7 @@ def _serialize_job(job: Job, include_result: bool = False) -> dict:
 
 
 async def generate_blog_impl(
-    session_factory, topic, tone=None, word_count=None, instructions=None, session_notes=None
+    session_factory, topic, tone=None, word_count=None, instructions=None, session_notes=None, site=None
 ) -> dict:
     """Create a new pending blog generation job.
 
@@ -80,9 +82,13 @@ async def generate_blog_impl(
         instructions: Optional free-form instructions for the writer.
         session_notes: Optional markdown account of a hands-on session that
             becomes the foundation of the post.
+        site: Optional site slug to publish to; None uses the default site.
 
     Returns:
         A dict with the new job's "job_id" and initial "status".
+
+    Raises:
+        ValueError: If site doesn't match an enabled site.
     """
     from agentic.config import Config
     async with session_factory() as db:
@@ -90,6 +96,7 @@ async def generate_blog_impl(
         default_tone = settings.default_tone if settings else Config.BLOG_TONE
         default_wc = settings.default_word_count if settings else Config.WORD_COUNT_TARGET
         job = Job(
+            site=await resolve_site(db, site),
             topic=topic,
             tone=tone if tone is not None else default_tone,
             word_count=word_count if word_count is not None else default_wc,
@@ -227,6 +234,7 @@ async def retry_blog_impl(session_factory, job_id) -> dict:
         if original.status != "failed":
             raise ValueError("Only failed jobs can be retried")
         new_job = Job(
+            site_id=original.site_id,
             topic=original.topic,
             tone=original.tone,
             word_count=original.word_count,
@@ -370,15 +378,18 @@ def build_mcp(session_factory) -> "MCPServer":
         word_count: int | None = None,
         instructions: str | None = None,
         session_notes: str | None = None,
+        site: str | None = None,
     ) -> dict:
         """Queue a new blog-generation job. Returns a job_id to poll with get_job.
+
+        `site`: slug of the blog to publish to (see list_sites); omit for the default site.
 
         `instructions`: short directives for the post (audience, focus, angle).
 
         `session_notes`: when the user has worked through something hands-on in this conversation (setup, experiment, build, deployment) and wants a post about it, pass a detailed markdown account of the session. It becomes the foundation of the post. Include: the goal; the steps in the order they happened; exact commands, config and code that worked; errors hit and how they were fixed; dead ends worth mentioning; lessons learned; links used. Write it from the user's point of view and note where the AI's suggestions helped or failed. Remove secrets (API keys, tokens, passwords, private hostnames). Prefer completeness over brevity.
         """
         return await generate_blog_impl(
-            session_factory, topic, tone, word_count, instructions, session_notes
+            session_factory, topic, tone, word_count, instructions, session_notes, site
         )
 
     @mcp.tool()
