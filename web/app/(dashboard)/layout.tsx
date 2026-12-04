@@ -67,7 +67,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }
 
   function isActive(href: string) {
-    if (href === '/history') return pathname.startsWith('/history');
+    if (href === '/history' || href === '/settings') return pathname.startsWith(href);
     return pathname === href;
   }
 

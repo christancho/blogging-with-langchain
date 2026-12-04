@@ -133,6 +133,7 @@ export default function QueuePage() {
           <div className="flex items-start justify-between mb-3">
             <div>
               <p className="font-medium">{runningJob.topic}</p>
+              {runningJob.site && <p className="text-xs text-gray-400">{runningJob.site.name}</p>}
               <p className="text-sm text-blue-600 mt-0.5">
                 {runningJob.current_node
                   ? NODE_LABELS[runningJob.current_node] ?? runningJob.current_node
@@ -167,7 +168,10 @@ export default function QueuePage() {
               key={job.id}
               className="bg-white shadow rounded-lg px-4 py-3 flex items-center justify-between"
             >
-              <span className="text-sm">{job.topic}</span>
+              <span className="text-sm">
+                {job.topic}
+                {job.site && <span className="ml-2 text-xs text-gray-400">{job.site.name}</span>}
+              </span>
               <button
                 onClick={() => handleDelete(job.id)}
                 disabled={deletingId === job.id}

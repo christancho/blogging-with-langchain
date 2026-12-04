@@ -17,8 +17,47 @@ export interface Job {
   completed_at: string | null;
   current_node: string | null;
   error: string | null;
+  site: SiteSummary | null;
   result?: Record<string, unknown> | null;
 }
+
+export interface SiteSummary {
+  slug: string;
+  name: string;
+}
+
+/** A Ghost blog. The Admin key is write-only: the API only reports has_key. */
+export interface Site {
+  id: number;
+  slug: string;
+  name: string;
+  ghost_api_url: string;
+  ghost_author_id: string | null;
+  is_default: boolean;
+  enabled: boolean;
+  has_key: boolean;
+  created_at: string;
+}
+
+export interface SiteCreate {
+  slug: string;
+  name: string;
+  ghost_api_url: string;
+  ghost_admin_key: string;
+  ghost_author_id?: string | null;
+  enabled?: boolean;
+}
+
+export interface SiteUpdate {
+  name?: string;
+  ghost_api_url?: string;
+  ghost_admin_key?: string; // omit to keep the stored key
+  ghost_author_id?: string | null;
+  enabled?: boolean;
+  is_default?: boolean;
+}
+
+export type SiteTestResult = { ok: true; site_title: string | null } | { ok: false; error: string };
 
 export interface JobLogs {
   logs: string | null;
@@ -30,6 +69,7 @@ export interface JobCreate {
   word_count?: number;
   instructions?: string;
   session_notes?: string;
+  site?: string; // site slug; omitted = the default site
 }
 
 export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
@@ -114,6 +154,18 @@ export const jobs = {
   retry: (id: string) => apiFetch<Job>(`/jobs/${id}/retry`, { method: 'POST' }),
   logs: (id: string) => apiFetch<JobLogs>(`/jobs/${id}/logs`),
   streamEvents: (id: string, handlers: StreamHandlers) => streamJobEvents(id, handlers),
+};
+
+// ─── Sites ────────────────────────────────────────────────────────────────────
+
+export const sites = {
+  list: () => apiFetch<Site[]>('/sites'),
+  create: (body: SiteCreate) =>
+    apiFetch<Site>('/sites', { method: 'POST', body: JSON.stringify(body) }),
+  update: (id: number, body: SiteUpdate) =>
+    apiFetch<Site>(`/sites/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  delete: (id: number) => apiFetch<{}>(`/sites/${id}`, { method: 'DELETE' }),
+  test: (id: number) => apiFetch<SiteTestResult>(`/sites/${id}/test`, { method: 'POST' }),
 };
 
 // ─── Settings ─────────────────────────────────────────────────────────────────

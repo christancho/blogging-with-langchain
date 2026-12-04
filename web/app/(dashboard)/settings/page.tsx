@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useState, useEffect, useRef, FormEvent } from 'react';
+import Link from 'next/link';
 import { settings, OpenRouterModel, NodeLLMSettings, ReasoningEffort } from '@/lib/api';
 import { capsFor, rowCaps, rowControls, modelLabel, autoConfigErrors, AUTO_MODEL } from '@/lib/modelCaps';
 import ModelCombobox from '@/components/ModelCombobox';
@@ -200,6 +201,15 @@ export default function SettingsPage() {
           {settingsLoadError}
         </div>
       )}
+
+      {/* Sites */}
+      <div className="bg-white shadow rounded-lg p-5 flex items-center justify-between">
+        <div>
+          <h2 className="text-sm font-semibold text-gray-700">Ghost Sites</h2>
+          <p className="text-xs text-gray-400 mt-1">Blogs you can publish to, with their Ghost URL and Admin key.</p>
+        </div>
+        <Link href="/settings/sites" className="text-sm text-blue-600 hover:underline">Manage sites →</Link>
+      </div>
 
       {/* Defaults */}
       <div className="bg-white shadow rounded-lg p-5">
@@ -442,7 +452,7 @@ export default function SettingsPage() {
           API: <span className="font-mono">/api/proxy</span>
         </p>
         <p className="text-xs text-gray-400 mt-1">
-          Ghost, Brave Search, and OpenRouter credentials are managed via environment variables on the API service.
+          Ghost credentials are managed under Sites. Brave Search and OpenRouter credentials are managed via environment variables on the API service.
         </p>
       </div>
     </div>
