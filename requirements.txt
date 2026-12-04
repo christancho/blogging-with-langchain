@@ -58,6 +58,8 @@ alembic==1.20.1
 # Auth
 bcrypt==5.0.0
 python-jose[cryptography]==3.5.0
+# Fernet encryption of per-site Ghost Admin keys (api/site_crypto.py)
+cryptography==51.0.1
 
 # Testing
 httpx==0.28.1
