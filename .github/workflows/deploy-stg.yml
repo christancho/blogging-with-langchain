@@ -28,7 +28,7 @@ jobs:
 
   rollout:
     needs: deploy
-    uses: christancho/github-workflows/.github/workflows/portainer-rollout.yml@v1.5.0
+    uses: christancho/github-workflows/.github/workflows/portainer-rollout.yml@v1.6.1
     with:
       runner: deploy-blogforge
       stack: blogforge-stg
