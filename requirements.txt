@@ -3,7 +3,7 @@
 
 # LangChain Core
 langchain==1.5.2
-langchain-core==1.8.4
+langchain-core==1.9.2
 langchain-community==0.4.2
 
 # LLM Providers
@@ -13,10 +13,10 @@ langchain-openrouter==0.3.0
 # langchain-typesafe (Auto/JEV model routing) requires langchain-core>=1.8.0
 # and httpx2>=2.0.0.
 langchain-typesafe==0.1.0
-httpx2==2.16.2
+httpx2==2.18.0
 
 # LangGraph
-langgraph==1.2.24
+langgraph==1.2.25
 langgraph-checkpoint==4.3.2
 langgraph-prebuilt==1.1.3
 
@@ -31,7 +31,7 @@ jinja2==3.1.6
 
 # Ghost CMS Integration
 PyJWT==2.15.1
-markdown==3.11.3
+markdown==3.11.4
 
 # Testing
 pytest==9.2.0
@@ -45,22 +45,22 @@ ipython==9.19.1
 mypy==2.4.1
 
 # Web API
-fastapi==0.165.0
-uvicorn[standard]==0.54.0
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
 mcp==2.3.0
 
 # Database
-sqlalchemy[asyncio]==2.1.9
+sqlalchemy[asyncio]==2.1.10
 asyncpg==0.32.0
 psycopg2-binary==2.9.13
 alembic==1.20.1
 
 # Auth
-bcrypt==5.0.0
+bcrypt==5.1.0
 python-jose[cryptography]==3.5.0
 # Fernet encryption of per-site Ghost Admin keys (api/site_crypto.py)
 cryptography==51.0.1
 
 # Testing
-httpx==0.28.1
+httpx==0.29.0
 pytest-asyncio==1.5.0
