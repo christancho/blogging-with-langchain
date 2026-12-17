@@ -2,8 +2,8 @@
 # note below). Regenerate with `pip freeze` after intentional upgrades.
 
 # LangChain Core
-langchain==1.5.2
-langchain-core==1.9.2
+langchain==1.6.0
+langchain-core==1.9.4
 langchain-community==0.4.2
 
 # LLM Providers
@@ -13,10 +13,10 @@ langchain-openrouter==0.3.0
 # langchain-typesafe (Auto/JEV model routing) requires langchain-core>=1.8.0
 # and httpx2>=2.0.0.
 langchain-typesafe==0.1.0
-httpx2==2.18.0
+httpx2==2.18.1
 
 # LangGraph
-langgraph==1.2.25
+langgraph==1.3.3
 langgraph-checkpoint==4.3.2
 langgraph-prebuilt==1.1.3
 
@@ -45,8 +45,8 @@ ipython==9.19.1
 mypy==2.4.1
 
 # Web API
-fastapi==0.165.2
-uvicorn[standard]==0.55.0
+fastapi==0.168.0
+uvicorn[standard]==0.56.0
 mcp==2.3.0
 
 # Database
