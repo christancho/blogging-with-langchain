@@ -23,7 +23,7 @@
     "@types/react-dom": "^19",
     "jest": "^30.5.2",
     "tailwindcss": "^4",
-    "ts-jest": "^29.4.15",
+    "ts-jest": "^29.4.16",
     "ts-node": "^10.9.2",
     "typescript": "^6.0.3"
   },
